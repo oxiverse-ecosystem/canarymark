@@ -1,0 +1,76 @@
+{
+  "config": {
+    "model": "gpt2",
+    "out": "results/gpt2-compact",
+    "k": 10,
+    "n_facts": 4,
+    "pairs": 12,
+    "fact_paraphrases": 32,
+    "epochs": 8,
+    "batch_size": 4,
+    "block_size": 192,
+    "lr": 0.0001,
+    "queries": 4,
+    "samples": 2,
+    "gen_tokens": 32,
+    "alphabet": "compact",
+    "condition": "watermarked",
+    "seed": 7,
+    "fresh": false
+  },
+  "device": "cuda",
+  "secret": "b99e5083de43e0486896446f43253cdf202cc29824cbc8212209f20f2ad0f419",
+  "published_index": 0,
+  "commitment": "b7c59c25a7beed3f486fcd998bafed53233a5460db595e303357e3bfce09dc33",
+  "conditions": {
+    "watermarked": {
+      "unicode": {
+        "published_index": 0,
+        "observed": 0.375,
+        "rank": 1,
+        "p_value": 0.1,
+        "n_candidates": 10,
+        "margin": 0.375,
+        "scores": [
+          0.375,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "fact_qa": {
+        "published_index": 0,
+        "observed": 0.0,
+        "rank": 4,
+        "p_value": 1.0,
+        "n_candidates": 10,
+        "margin": -0.08333333333333333,
+        "scores": [
+          0.0,
+          0.041666666666666664,
+          0.0,
+          0.0,
+          0.0,
+          0.08333333333333333,
+          0.08333333333333333,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "fact_logprob": {
+        "rank": 7,
+        "p_value": 0.7,
+        "z": 0.3664532051329218,
+        "p_z": 0.6429865377127224
+      },
+      "combined_blackbox_p": 0.2
+    }
+  }
+}

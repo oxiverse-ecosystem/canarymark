@@ -1,0 +1,24 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.env
+*.log
+.DS_Store
+Thumbs.db
+
+# Large experiment artifacts (checkpoints, corpora); keep small JSON reports + results README
+results/*
+!results/README.md
+!results/*/
+results/*/*
+!results/*/results.json
+
+*.pt
+*.bin
+*.safetensors
+*.ckpt
