@@ -9,10 +9,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-torch = ["torch>=2.2", "transformers>=4.40"]
+torch = ["torch>=2.2", "transformers>=4.40", "peft>=0.10", "accelerate>=0.30"]
 tf = ["tensorflow>=2.16"]
 api = ["requests>=2.31"]
 dev = ["pytest>=8.0"]
+
+[project.scripts]
+canarymark = "canarymark.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["canarymark*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

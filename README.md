@@ -38,34 +38,34 @@ All layers derive from one 256-bit secret via domain-separated HMAC-SHA256 (`can
 
 ## Install
 
-```powershell
-uv venv --python 3.12
-uv pip install --python .venv/Scripts/python.exe --index-url https://download.pytorch.org/whl/cu130 torch
-uv pip install --python .venv/Scripts/python.exe transformers tensorflow-cpu scipy requests pytest
+Linux / macOS / Windows (Python ≥3.10):
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -e ".[torch,api,dev]"
 ```
 
-Verified on Python 3.12.15, `torch==2.14.1+cu130` (CUDA available on RTX 3050 Laptop GPU), `tensorflow-cpu==2.22.1`, `transformers==5.27.1`. TensorFlow ≥2.11 has no native Windows CUDA support (use WSL2 for TF GPU), and `transformers>=5` removed `TF*` model classes — PyTorch is the main backend; `canarymark/backends/tf_backend.py` provides verified TensorFlow kernels for any Keras causal LM.
+For CUDA on Windows/Linux, install PyTorch from the matching index first (e.g. `pip install --index-url https://download.pytorch.org/whl/cu130 torch`), then `pip install -e ".[torch,api,dev]"`. TensorFlow ≥2.11 has no native Windows CUDA support (use WSL2 for TF GPU), and `transformers>=5` removed `TF*` model classes — PyTorch is the main backend; `canarymark/backends/tf_backend.py` provides verified TensorFlow kernels for any Keras causal LM.
 
 ## Quickstart
 
-```powershell
-$env:PYTHONPATH='.'
-
+```bash
 # 1. Watermark a research paper directory or GitHub repo (creates <src>-watermarked/)
-.venv/Scripts/python.exe -m canarymark.cli embed path/to/material --k 100 --n-facts 4
+canarymark embed path/to/material --k 100 --n-facts 4
 
 # 2. Verify the commitment (proves counterfactuals were fixed before the audit)
-.venv/Scripts/python.exe -m canarymark.cli verify path/to/material-watermarked
+canarymark verify path/to/material-watermarked
 
 # 3. Audit an open model locally
-.venv/Scripts/python.exe -m canarymark.cli audit path/to/material-watermarked --model gpt2 --mode blackbox --prompt-style cloze
+canarymark audit path/to/material-watermarked --model gpt2 --mode blackbox --prompt-style cloze
 
 # 4. Audit a closed API model (OpenAI-compatible endpoint)
-.venv/Scripts/python.exe -m canarymark.cli audit path/to/material-watermarked `
+canarymark audit path/to/material-watermarked \
     --backend api --model gpt-4o-mini --api-base https://api.openai.com/v1
 
 # 5. Simulate an adversary stripping all invisible characters
-.venv/Scripts/python.exe -m canarymark.cli strip path/to/material-watermarked
+canarymark strip path/to/material-watermarked
 ```
 
 Python API:
@@ -86,10 +86,11 @@ print(report.to_dict())
 
 [`canarymark/irys_auditor.py`](canarymark/irys_auditor.py) connects CanaryMark to [Irys Stateful Swarms](https://github.com/dl1683/irys-stateful-swarms) via `@iqidis/blackboard-mcp` over stdio JSON-RPC. It registers the manifest commitment as a grounded document, records per-layer `p`-values, `z`-scores, and survival verdicts as typed blackboard entries (`observation`, `calculation`, `analysis`), flags exposure gaps (`bb_add_signal`), runs `bb_convergence` / `bb_synthesis`, and exports an interactive HTML knowledge-graph audit report:
 
-```powershell
-$env:PYTHONPATH='.'
-.venv/Scripts/python.exe -m canarymark.irys_auditor `
-    --results results/qwen25-0.5b-k100/results.json `
+![Irys Blackboard Audit Graph](docs/irys_audit_graph.png)
+
+```bash
+python -m canarymark.irys_auditor \
+    --results results/qwen25-0.5b-k100/results.json \
     --export results/qwen25-0.5b-k100/irys_audit_report.html
 ```
 
@@ -97,15 +98,14 @@ $env:PYTHONPATH='.'
 
 `experiments/run_experiment.py` fine-tunes identical checkpoints (full or `--lora --dtype bf16`) on clean, watermarked, and invisible-stripped versions of a 36-document corpus and audits each one. `experiments/exposure_sweep.py` measures the minimum copy count `N` required for detection. See `RESEARCH.md` for the literature survey, design decisions, and measured results.
 
-```powershell
-$env:PYTHONPATH='.'
+```bash
 # GPT-2 (124M)
-.venv/Scripts/python.exe experiments/run_experiment.py --model gpt2 --out results/gpt2-v4-k100 --k 100 --epochs 8 --alphabet compact
+python experiments/run_experiment.py --model gpt2 --out results/gpt2-v4-k100 --k 100 --epochs 8 --alphabet compact
 # Qwen2.5-0.5B (LoRA bf16)
-.venv/Scripts/python.exe experiments/run_experiment.py --model Qwen/Qwen2.5-0.5B --out results/qwen25-0.5b-k100 --k 100 --epochs 8 --batch-size 2 --grad-accum 2 --lr 2e-4 --dtype bf16 --lora --gradient-checkpointing --alphabet compact
+python experiments/run_experiment.py --model Qwen/Qwen2.5-0.5B --out results/qwen25-0.5b-k100 --k 100 --epochs 8 --batch-size 2 --grad-accum 2 --lr 2e-4 --dtype bf16 --lora --gradient-checkpointing --alphabet compact
 # Minimum-exposure sweep (N = 1, 2, 4, 8, 16, 36)
-.venv/Scripts/python.exe experiments/exposure_sweep.py --model gpt2 --copies 1 2 4 8 16 36 --k 100 --alphabet compact
-.venv/Scripts/python.exe -m pytest -q
+python experiments/exposure_sweep.py --model gpt2 --copies 1 2 4 8 16 36 --k 100 --alphabet compact
+pytest -q
 ```
 
 `attack_eval.py` measures canary survival under NFKC normalization, global invisible-character stripping, and entity/value line scrubbing — showing that a patch must defeat **both** independent layers to erase the watermark.
