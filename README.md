@@ -8,6 +8,24 @@ Instead of an unsound membership-inference attack, CanaryMark hides **key-random
 
 With `K=100`, a rank-1 result gives `p = 0.01`; combining the two independent watermark layers by Bonferroni preserves a valid bound under arbitrary dependence.
 
+## Headline Results (K=100)
+
+| Model | Condition | Unicode (black-box) | Fact QA (black-box) | Fact NLL (gray-box) | Combined black-box `p` |
+|---|---|---|---|---|---|
+| **GPT-2** (124M, full) | Clean (control) | 40/100 (`p=1.0`) | 15/100 (`p=0.20`) | `z=-0.42` (`p=0.338`) | `0.40` (null) |
+| **GPT-2** (124M, full) | Watermarked | **1/100 (`p=0.01`, 0.500)** | **1/100 (`p=0.01`, 0.667)** | **1/100 (`z=-10.91`, `p=5.36e-28`)** | **`0.02`** |
+| **GPT-2** (124M, full) | Stripped invisibles | 40/100 (`p=1.0`) | **1/100 (`p=0.01`, 0.542)** | **1/100 (`z=-10.67`, `p=7.42e-27`)** | **`0.02`** |
+| **Qwen2.5-0.5B** (LoRA `bf16`) | Clean (control) | 17/100 (`p=1.0`) | 53/100 (`p=1.0`) | `z=-0.73` (`p=0.233`) | `1.00` (null) |
+| **Qwen2.5-0.5B** (LoRA `bf16`) | Watermarked | 17/100 (`p=1.0`) | **1/100 (`p=0.01`, 0.958)** | **1/100 (`z=-10.41`, `p=1.14e-25`)** | **`0.02`** |
+| **Qwen2.5-0.5B** (LoRA `bf16`) | Stripped invisibles | 17/100 (`p=1.0`) | **1/100 (`p=0.01`, 0.875)** | **1/100 (`z=-9.19`, `p=2.03e-20`)** | **`0.02`** |
+
+**Minimum exposure threshold (36-doc GPT-2 sweep, `K=100`):**
+- **Detected at ≥1 watermarked document** (4 fact lines) via gray-box Fact NLL (`rank=1/100`, `z=-3.05`, `p=0.00113`).
+- **Detected at ≥2 watermarked documents** (12 cue→reply pairs) via black-box Unicode (`rank=1/100`, `p=0.01`, combined Bonferroni `p=0.02`).
+- **Detected at ≥8 watermarked documents** (32 fact lines) for `rank=1/100` (`p=0.01`) on black-box Fact QA alone.
+
+> Note: On Qwen2.5-0.5B (LoRA), the GPT-2-tuned compact Unicode layer did not regurgitate, demonstrating why two orthogonal layers matter: the Fictitious Knowledge layer still detected both `watermarked` (95.8% cloze recall) and `stripped_invisible` (87.5% cloze recall) at `p=0.01` (`combined p=0.02`).
+
 ## Layers
 
 | Layer | What is hidden | Detection | Survives |
@@ -64,23 +82,37 @@ report = audit_all(backend, m.secret, k=m.k, n_facts=m.n_facts,
 print(report.to_dict())
 ```
 
-## Experiments
+## Irys Stateful Swarms Auditor (`@iqidis/blackboard-mcp`)
 
-`experiments/run_experiment.py` fine-tunes identical GPT-2 checkpoints on clean, watermarked, and invisible-stripped versions of a synthetic 36-document corpus and audits each one. See `RESEARCH.md` for the literature survey, design decisions, and measured results.
+[`canarymark/irys_auditor.py`](canarymark/irys_auditor.py) connects CanaryMark to [Irys Stateful Swarms](https://github.com/dl1683/irys-stateful-swarms) via `@iqidis/blackboard-mcp` over stdio JSON-RPC. It registers the manifest commitment as a grounded document, records per-layer `p`-values, `z`-scores, and survival verdicts as typed blackboard entries (`observation`, `calculation`, `analysis`), flags exposure gaps (`bb_add_signal`), runs `bb_convergence` / `bb_synthesis`, and exports an interactive HTML knowledge-graph audit report:
 
 ```powershell
 $env:PYTHONPATH='.'
-.venv/Scripts/python.exe experiments/run_experiment.py --model gpt2 --out results/full --k 100 --epochs 8 --save-models
+.venv/Scripts/python.exe -m canarymark.irys_auditor `
+    --results results/qwen25-0.5b-k100/results.json `
+    --export results/qwen25-0.5b-k100/irys_audit_report.html
+```
+
+## Experiments
+
+`experiments/run_experiment.py` fine-tunes identical checkpoints (full or `--lora --dtype bf16`) on clean, watermarked, and invisible-stripped versions of a 36-document corpus and audits each one. `experiments/exposure_sweep.py` measures the minimum copy count `N` required for detection. See `RESEARCH.md` for the literature survey, design decisions, and measured results.
+
+```powershell
+$env:PYTHONPATH='.'
+# GPT-2 (124M)
+.venv/Scripts/python.exe experiments/run_experiment.py --model gpt2 --out results/gpt2-v4-k100 --k 100 --epochs 8 --alphabet compact
+# Qwen2.5-0.5B (LoRA bf16)
+.venv/Scripts/python.exe experiments/run_experiment.py --model Qwen/Qwen2.5-0.5B --out results/qwen25-0.5b-k100 --k 100 --epochs 8 --batch-size 2 --grad-accum 2 --lr 2e-4 --dtype bf16 --lora --gradient-checkpointing --alphabet compact
+# Minimum-exposure sweep (N = 1, 2, 4, 8, 16, 36)
+.venv/Scripts/python.exe experiments/exposure_sweep.py --model gpt2 --copies 1 2 4 8 16 36 --k 100 --alphabet compact
 .venv/Scripts/python.exe -m pytest -q
-.venv/Scripts/python.exe scripts/tf_demo.py
-.venv/Scripts/python.exe experiments/attack_eval.py --dir results/gpt2-v4-k100/watermarked
 ```
 
 `attack_eval.py` measures canary survival under NFKC normalization, global invisible-character stripping, and entity/value line scrubbing — showing that a patch must defeat **both** independent layers to erase the watermark.
 
 ## Limitations
 
-- Detection requires repeated exposure during training (the canary must appear enough times to be memorized); a single mention in a multi-terabyte corpus will not be detected.
+- **Repeated exposure required:** Detection is **not** single-shot on a 1-in-a-trillion corpus mention. In our 36-document GPT-2 `K=100` sweep, gray-box Fact NLL detects at **≥1 watermarked document** (4 fact lines, `p=0.00113`), black-box Unicode + combined Bonferroni at **≥2 watermarked documents** (12 pairs, `p=0.02`), and black-box Fact QA alone at **≥8 watermarked documents** (`p=0.01`). Tune `--pairs` and `--canonical-repeats` for larger corpora.
 - Fact lines are interleaved throughout each file at syntax-safe boundaries rather than appended at the end, so trainers that chunk documents into fixed blocks and drop short trailing remainders still see the fact layer (`RESEARCH.md` documents the v3 diagnosis and v4 fix). Tune `--pairs` and `--canonical-repeats` if your corpus is much shorter or longer than a typical paper.
 - Black-box cloze/QA works best when the suspect model can complete text; for base LMs use `prompt_style="cloze"`, for instruction-tuned/API models use `"question"`.
 - A determined adversary who strips all invisible Unicode **and** rewrites/deduplicates all prose can still degrade the factual layer; redundancy across many files and paraphrases is the defense.
