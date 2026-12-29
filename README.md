@@ -10,6 +10,8 @@ With `K=100`, a rank-1 result gives `p = 0.01`; combining the two independent wa
 
 ## Headline Results (K=100)
 
+Interactive results & Irys Blackboard graphs: **[oxiverse-ecosystem.github.io/canarymark](https://oxiverse-ecosystem.github.io/canarymark/)**
+
 | Model | Condition | Unicode (black-box) | Fact QA (black-box) | Fact NLL (gray-box) | Combined black-box `p` |
 |---|---|---|---|---|---|
 | **GPT-2** (124M, full) | Clean (control) | 40/100 (`p=1.0`) | 15/100 (`p=0.20`) | `z=-0.42` (`p=0.338`) | `0.40` (null) |
