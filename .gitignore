@@ -1,5 +1,7 @@
 .venv/
 venv/
+_scratch/
+_models/
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -17,6 +19,7 @@ results/*
 !results/*/
 results/*/*
 !results/*/results.json
+!results/*/irys_audit_report.html
 
 *.pt
 *.bin
