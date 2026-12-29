@@ -128,30 +128,78 @@ class BlockDataset(Dataset):
 
 
 def train(model_name: str, texts: list[str], tokenizer, epochs: int,
-          batch_size: int, block_size: int, lr: float, device: str) -> torch.nn.Module:
-    model = AutoModelForCausalLM.from_pretrained(model_name).to(device)
+          batch_size: int, block_size: int, lr: float, device: str,
+          dtype_name: str = "fp32", use_lora: bool = False, lora_r: int = 16,
+          grad_accum: int = 1, gradient_checkpointing: bool = False) -> torch.nn.Module:
+    dtype_map = {
+        "fp32": torch.float32,
+        "fp16": torch.float16,
+        "bf16": torch.bfloat16,
+    }
+    load_dtype = dtype_map[dtype_name] if device == "cuda" else torch.float32
+    try:
+        model = AutoModelForCausalLM.from_pretrained(
+            model_name, dtype=load_dtype, use_kernels=False
+        ).to(device)
+    except TypeError:
+        model = AutoModelForCausalLM.from_pretrained(model_name, torch_dtype=load_dtype).to(device)
+    if gradient_checkpointing:
+        model.config.use_cache = False
+        model.gradient_checkpointing_enable()
+    if use_lora:
+        from peft import LoraConfig, TaskType, get_peft_model
+
+        lora_cfg = LoraConfig(
+            task_type=TaskType.CAUSAL_LM,
+            r=lora_r,
+            lora_alpha=lora_r * 2,
+            lora_dropout=0.05,
+            target_modules="all-linear",
+        )
+        model = get_peft_model(model, lora_cfg)
+        trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        total = sum(p.numel() for p in model.parameters())
+        print(f"    LoRA enabled: {trainable:,}/{total:,} trainable params "
+              f"({100 * trainable / total:.2f}%)", flush=True)
     model.train()
     ds = BlockDataset(texts, tokenizer, block_size)
     if len(ds) == 0:
         raise RuntimeError("no training blocks produced")
     loader = DataLoader(ds, batch_size=batch_size, shuffle=True)
-    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
-    sched = get_cosine_schedule_with_warmup(opt, max(1, len(loader) // 4), len(loader) * epochs)
+    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=lr, weight_decay=0.01)
+    steps_per_epoch = max(1, math.ceil(len(loader) / grad_accum))
+    sched = get_cosine_schedule_with_warmup(opt, max(1, steps_per_epoch // 4), steps_per_epoch * epochs)
+    use_scaler = device == "cuda" and dtype_name == "fp16"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_scaler)
     t0 = time.time()
     for ep in range(epochs):
         losses = []
-        for batch in loader:
+        opt.zero_grad(set_to_none=True)
+        for step_idx, batch in enumerate(loader):
             batch = batch.to(device)
-            out = model(input_ids=batch, labels=batch)
-            loss = out.loss
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
-            sched.step()
-            opt.zero_grad(set_to_none=True)
-            losses.append(loss.item())
+            with torch.amp.autocast("cuda", dtype=load_dtype, enabled=(device == "cuda" and dtype_name != "fp32")):
+                out = model(input_ids=batch, labels=batch)
+                loss = out.loss / grad_accum
+            if use_scaler:
+                scaler.scale(loss).backward()
+            else:
+                loss.backward()
+            losses.append(loss.item() * grad_accum)
+            if (step_idx + 1) % grad_accum == 0 or (step_idx + 1) == len(loader):
+                if use_scaler:
+                    scaler.unscale_(opt)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                if use_scaler:
+                    scaler.step(opt)
+                    scaler.update()
+                else:
+                    opt.step()
+                sched.step()
+                opt.zero_grad(set_to_none=True)
         print(f"    epoch {ep + 1}/{epochs}: loss={sum(losses)/len(losses):.3f} "
               f"({time.time() - t0:.1f}s)", flush=True)
+    if use_lora:
+        model = model.merge_and_unload()
     model.eval()
     return model
 
@@ -172,7 +220,7 @@ def run(args):
 
     material = out / "material"
     if not material.exists() or args.fresh:
-        make_material(material)
+        make_material(material, n_docs=args.n_docs, seed=args.seed)
 
     secret = new_secret()
     wm = out / "watermarked"
@@ -214,8 +262,12 @@ def run(args):
     for name, texts in corpora.items():
         print(f"\n=== training: {name} ({len(texts)} docs, "
               f"{sum(len(t) for t in texts)} chars) ===", flush=True)
-        model = train(args.model, texts, tokenizer, args.epochs, args.batch_size,
-                      args.block_size, args.lr, device)
+        model = train(
+            args.model, texts, tokenizer, args.epochs, args.batch_size,
+            args.block_size, args.lr, device,
+            dtype_name=args.dtype, use_lora=args.lora, lora_r=args.lora_r,
+            grad_accum=args.grad_accum, gradient_checkpointing=args.gradient_checkpointing,
+        )
         backend = TorchBackend.from_model(model, tokenizer, device=device, batch_size=args.batch_size)
         cands = make_candidates(secret, args.k, args.n_facts, manifest.published_index, alphabet)
 
@@ -275,6 +327,12 @@ def main():
     p.add_argument("--gen-tokens", type=int, default=40)
     p.add_argument("--alphabet", choices=("full", "compact"), default="full")
     p.add_argument("--condition", choices=("all", "clean", "watermarked", "stripped_invisible"), default="all")
+    p.add_argument("--n-docs", type=int, default=36)
+    p.add_argument("--dtype", choices=("fp32", "fp16", "bf16"), default="fp32")
+    p.add_argument("--lora", action="store_true")
+    p.add_argument("--lora-r", type=int, default=16)
+    p.add_argument("--grad-accum", type=int, default=1)
+    p.add_argument("--gradient-checkpointing", action="store_true")
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--fresh", action="store_true")
     p.add_argument("--save-models", action="store_true")
