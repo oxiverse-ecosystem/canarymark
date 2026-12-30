@@ -90,6 +90,11 @@
         <p>Fact QA hits <strong>95.8%</strong> recall (<code>p = 0.01</code>, <code>z = -10.41</code>) on watermarked and <strong>87.5%</strong> (<code>p = 0.01</code>, <code>z = -9.19</code>) after stripping invisibles.</p>
         <a class="btn" href="reports/qwen25-0.5b-k100.html">Open Interactive Graph &rarr;</a>
       </div>
+      <div class="card">
+        <h3>Qwen2.5-1.5B (LoRA bf16, K=100)</h3>
+        <p>Both layers fire at <code>p = 0.01</code> (Unicode <strong>100%</strong>, Fact QA <strong>58.3%</strong>, <code>z = -7.78</code>); stripped-invisible survives at <code>p = 1.68e-16</code>.</p>
+        <a class="btn" href="reports/qwen25-1.5b-k100.html">Open Interactive Graph &rarr;</a>
+      </div>
     </div>
 
     <h2>Headline Results (K = 100)</h2>
@@ -111,6 +116,9 @@
         <tr><td>Qwen2.5-0.5B (LoRA)</td><td>Clean (control)</td><td class="null">17/100 (p=1.0)</td><td class="null">53/100 (p=1.0)</td><td class="null">z=-0.73 (p=0.233)</td><td class="null">1.00 (null)</td></tr>
         <tr><td>Qwen2.5-0.5B (LoRA)</td><td>Watermarked</td><td class="null">17/100 (p=1.0)</td><td class="pass">1/100 (p=0.01, 0.958)</td><td class="pass">1/100 (z=-10.41, p=1.14e-25)</td><td class="pass">0.02</td></tr>
         <tr><td>Qwen2.5-0.5B (LoRA)</td><td>Stripped invisibles</td><td class="null">17/100 (p=1.0)</td><td class="pass">1/100 (p=0.01, 0.875)</td><td class="pass">1/100 (z=-9.19, p=2.03e-20)</td><td class="pass">0.02</td></tr>
+        <tr><td>Qwen2.5-1.5B (LoRA)</td><td>Clean (control)</td><td class="null">15/100 (p=1.0)</td><td class="null">13/100 (p=0.36)</td><td class="null">z=+0.09 (p=0.537)</td><td class="null">0.72 (null)</td></tr>
+        <tr><td>Qwen2.5-1.5B (LoRA)</td><td>Watermarked</td><td class="pass">1/100 (p=0.01, 1.000)</td><td class="pass">1/100 (p=0.01, 0.583)</td><td class="pass">1/100 (z=-7.78, p=3.63e-15)</td><td class="pass">0.02</td></tr>
+        <tr><td>Qwen2.5-1.5B (LoRA)</td><td>Stripped invisibles</td><td class="null">15/100 (p=1.0)</td><td class="pass">1/100 (p=0.01, 0.625)</td><td class="pass">1/100 (z=-8.16, p=1.68e-16)</td><td class="pass">0.02</td></tr>
       </tbody>
     </table>
 

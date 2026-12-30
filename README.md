@@ -20,6 +20,9 @@ Interactive results & Irys Blackboard graphs: **[oxiverse-ecosystem.github.io/ca
 | **Qwen2.5-0.5B** (LoRA `bf16`) | Clean (control) | 17/100 (`p=1.0`) | 53/100 (`p=1.0`) | `z=-0.73` (`p=0.233`) | `1.00` (null) |
 | **Qwen2.5-0.5B** (LoRA `bf16`) | Watermarked | 17/100 (`p=1.0`) | **1/100 (`p=0.01`, 0.958)** | **1/100 (`z=-10.41`, `p=1.14e-25`)** | **`0.02`** |
 | **Qwen2.5-0.5B** (LoRA `bf16`) | Stripped invisibles | 17/100 (`p=1.0`) | **1/100 (`p=0.01`, 0.875)** | **1/100 (`z=-9.19`, `p=2.03e-20`)** | **`0.02`** |
+| **Qwen2.5-1.5B** (LoRA `bf16`) | Clean (control) | 15/100 (`p=1.0`) | 13/100 (`p=0.36`) | `z=+0.09` (`p=0.537`) | `0.72` (null) |
+| **Qwen2.5-1.5B** (LoRA `bf16`) | Watermarked | **1/100 (`p=0.01`, 1.000)** | **1/100 (`p=0.01`, 0.583)** | **1/100 (`z=-7.78`, `p=3.63e-15`)** | **`0.02`** |
+| **Qwen2.5-1.5B** (LoRA `bf16`) | Stripped invisibles | 15/100 (`p=1.0`) | **1/100 (`p=0.01`, 0.625)** | **1/100 (`z=-8.16`, `p=1.68e-16`)** | **`0.02`** |
 
 **Minimum exposure threshold (36-doc GPT-2 sweep, `K=100`):**
 - **Detected at ≥1 watermarked document** (4 fact lines) via gray-box Fact NLL (`rank=1/100`, `z=-3.05`, `p=0.00113`).
@@ -103,8 +106,8 @@ python -m canarymark.irys_auditor \
 ```bash
 # GPT-2 (124M)
 python experiments/run_experiment.py --model gpt2 --out results/gpt2-v4-k100 --k 100 --epochs 8 --alphabet compact
-# Qwen2.5-0.5B (LoRA bf16)
-python experiments/run_experiment.py --model Qwen/Qwen2.5-0.5B --out results/qwen25-0.5b-k100 --k 100 --epochs 8 --batch-size 2 --grad-accum 2 --lr 2e-4 --dtype bf16 --lora --gradient-checkpointing --alphabet compact
+# Qwen2.5-1.5B (LoRA bf16)
+python experiments/run_experiment.py --model Qwen/Qwen2.5-1.5B --out results/qwen25-1.5b-k100 --k 100 --epochs 8 --batch-size 1 --grad-accum 4 --lr 2e-4 --dtype bf16 --lora --gradient-checkpointing --alphabet compact
 # Minimum-exposure sweep (N = 1, 2, 4, 8, 16, 36)
 python experiments/exposure_sweep.py --model gpt2 --copies 1 2 4 8 16 36 --k 100 --alphabet compact
 pytest -q
