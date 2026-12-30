@@ -10,6 +10,8 @@ from canarymark import irys_auditor
 class _FakeBlackboardClient:
     def __init__(self, cwd=None):
         self.calls: list[tuple[str, dict]] = []
+        self._entry_n = 0
+        self._sig_n = 0
 
     def __enter__(self):
         return self
@@ -23,8 +25,14 @@ class _FakeBlackboardClient:
             return {"raw": "✓ Created blackboard abcd1234\n"}
         if name == "bb_add_document":
             return {"raw": "✓ Added document doc_1 (canarymark_audit_manifest.json)\n"}
+        if name == "bb_add_entries":
+            self._entry_n += 1
+            return {"raw": f"✓ Added entry e{self._entry_n}\n"}
+        if name == "bb_add_signal":
+            self._sig_n += 1
+            return {"raw": f"✓ Added signal s{self._sig_n}\n"}
         if name == "bb_export":
-            Path(arguments["path"]).write_text("<html>ok</html>", encoding="utf-8")
+            Path(arguments["path"]).write_text("<html>npx @irys/blackboard-mcp</html>", encoding="utf-8")
             return {"raw": f"Exported to {arguments['path']}"}
         return {"raw": "ok"}
 
@@ -34,7 +42,7 @@ def test_publish_audit_to_blackboard(tmp_path, monkeypatch):
     monkeypatch.setattr(irys_auditor, "BlackboardMCPClient", lambda cwd=None: fake_client)
 
     sample = {
-        "config": {"model": "gpt2", "k": 100},
+        "config": {"model": "_models/qwen25-1.5b", "k": 100},
         "published_index": 39,
         "commitment": "deadbeef" * 8,
         "conditions": {
@@ -58,16 +66,9 @@ def test_publish_audit_to_blackboard(tmp_path, monkeypatch):
 
     assert res["blackboard_id"] == "abcd1234"
     assert export_file.exists()
+    assert "@iqidis/blackboard-mcp" in export_file.read_text(encoding="utf-8")
+    create_call = dict(fake_client.calls)["bb_create"]
+    assert "Qwen/Qwen2.5-1.5B" in create_call["task"]
     tool_names = [name for name, _ in fake_client.calls]
-    assert tool_names == [
-        "bb_create",
-        "bb_add_document",
-        "bb_mark_read",
-        "bb_add_entries",
-        "bb_iterate",
-        "bb_convergence",
-        "bb_synthesis",
-        "bb_export",
-    ]
-    entries_call = dict(fake_client.calls)["bb_add_entries"]
-    assert len(entries_call["entries"]) == 5  # 1 commitment + 2 per condition
+    assert "bb_add_signal" in tool_names
+    assert tool_names[-4:] == ["bb_iterate", "bb_convergence", "bb_synthesis", "bb_export"]
